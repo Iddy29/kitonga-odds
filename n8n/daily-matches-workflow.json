@@ -1,0 +1,127 @@
+{
+  "name": "KITONGA ODDS - Daily Matches & Logos",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "schedule-daily-matches",
+      "name": "Auto Refresh Every 15m",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 120]
+    },
+    {
+      "parameters": {
+        "path": "daily-matches",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-daily-matches",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "daily-matches"
+    },
+    {
+      "parameters": {
+        "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard",
+        "options": {}
+      },
+      "id": "fetch-daily-matches",
+      "name": "Fetch Daily Matches",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = ($input.first().json.events || []).filter((ev) => ev.competitions?.[0]?.competitors?.length >= 2);\n\nconst makeInitials = (name) =>\n  String(name || 'TBD')\n    .replace(/[^A-Za-z0-9 ]/g, '')\n    .split(/\\s+/)\n    .filter(Boolean)\n    .map((w) => w[0])\n    .join('')\n    .slice(0, 3)\n    .toUpperCase() || 'TBD';\n\nconst matches = events.slice(0, 12).map((ev) => {\n  const comp = ev.competitions[0];\n  const home = comp.competitors.find((c) => c.homeAway === 'home') || comp.competitors[0];\n  const away = comp.competitors.find((c) => c.homeAway === 'away') || comp.competitors[1];\n  const homeName = home.team?.displayName || home.team?.name || 'Home';\n  const awayName = away.team?.displayName || away.team?.name || 'Away';\n  const kickoff = ev.date ? new Date(ev.date).toISOString().slice(11, 16) : '00:00';\n  const slug = ev.season?.slug ? ev.season.slug.replace(/-/g, ' ').replace(/\\b\\w/g, (c) => c.toUpperCase()) : 'Football';\n\n  return {\n    league: slug,\n    time: kickoff,\n    home: {\n      name: homeName,\n      initials: home.team?.abbreviation || makeInitials(homeName),\n      color: home.team?.color ? '#' + home.team.color.replace(/^#/, '') : '#2b5f42',\n      logo: home.team?.logo || ''\n    },\n    away: {\n      name: awayName,\n      initials: away.team?.abbreviation || makeInitials(awayName),\n      color: away.team?.color ? '#' + away.team.color.replace(/^#/, '') : '#24569c',\n      logo: away.team?.logo || ''\n    },\n    pick: `${homeName} or Draw`,\n    odds: '1.82',\n    analysis: `${slug} fixture: ${homeName} vs ${awayName} kicking off at ${kickoff} UTC.`\n  };\n});\n\nreturn [{ json: { updatedAt: new Date().toISOString(), matches } }];\n"
+      },
+      "id": "format-matches",
+      "name": "Format Matches & Logos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "Auto Refresh Every 15m": {
+      "main": [
+        [
+          {
+            "node": "Fetch Daily Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fetch Daily Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Daily Matches": {
+      "main": [
+        [
+          {
+            "node": "Format Matches & Logos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Matches & Logos": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

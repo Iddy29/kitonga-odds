@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KITONGA ODDS · Admin Panel</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="stylesheet" href="touchline.css">
+</head>
+<body>
+<header class="top">
+  <nav class="wrap site-nav" aria-label="Admin navigation">
+    <a class="brand" href="index.html" aria-label="KITONGA ODDS home">
+      <img class="brand-logo" src="logo.png" alt="KITONGA.ODDS">
+    </a>
+    <div class="section-nav">
+      <a href="admin.html" aria-current="page">Admin Panel</a>
+      <a href="index.html#picks">View Live Site</a>
+    </div>
+    <a class="btn outline nav-pass" href="index.html">Back to site</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section id="admin-root"></section>
+</main>
+
+<footer>
+  <div class="wrap site-footer">
+    <a class="brand" href="index.html" aria-label="KITONGA ODDS home"><img class="brand-logo" src="logo.png" alt="KITONGA.ODDS"></a>
+    <p>KITONGA ODDS Admin</p>
+  </div>
+</footer>
+
+<script src="config.js"></script>
+<script src="admin.js?v=1"></script>
+<script>
+const defaultResults = [
+ {date:'Nov 23',match:'Chelsea vs Newcastle',pick:'Both teams to score',odds:'1.84',score:'2–1',status:'Won'},
+ {date:'Nov 23',match:'Roma vs Lazio',pick:'Over 2.5 goals',odds:'1.95',score:'1–0',status:'Lost'},
+ {date:'Nov 22',match:'Barcelona vs Girona',pick:'Barcelona to win',odds:'1.67',score:'3–1',status:'Won'},
+ {date:'Nov 22',match:'Milan vs Bologna',pick:'Milan to win',odds:'1.80',score:'Postponed',status:'Void'}
+];
+const defaultPricing = { title:'Daily Odds Package', price:'$4.99 USD', summary:'Full selections, decimal odds, and match analysis for this slate.' };
+const todayKey = () => new Date().toISOString().slice(0, 10);
+const readJson = (key, fallback) => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
+const makeInitials = (name) => String(name || 'TBD').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,3).toUpperCase() || 'TBD';
+
+let liveMatches = readJson('kitonga-custom-matches', []);
+
+function normalizeMatch(item){
+ const homeRaw = item.home ?? item.homeTeam ?? {};
+ const awayRaw = item.away ?? item.awayTeam ?? {};
+ const norm = (r, c, l) => typeof r === 'object' && !Array.isArray(r)
+  ? { name: r.name || 'TBD', initials: r.initials || makeInitials(r.name), color: r.color || c, logo: r.logo || l || '' }
+  : { name: String(r || 'TBD'), initials: makeInitials(r), color: c, logo: l || '' };
+ return {
+  league: item.league || 'Daily Match',
+  time: String(item.time || '00:00').slice(0,5),
+  home: norm(homeRaw, '#2b5f42', item.homeLogo),
+  away: norm(awayRaw, '#24569c', item.awayLogo),
+  pick: item.pick || 'Match Winner',
+  odds: String(item.odds ?? '1.85'),
+  analysis: item.analysis || '',
+  isFree: !!item.isFree
+ };
+}
+
+function getN8nUrl(){
+ return localStorage.getItem('kitonga-n8n-url') || (window.KITONGA_CONFIG && window.KITONGA_CONFIG.n8nWebhookUrl) || 'http://localhost:5678/webhook/daily-matches';
+}
+
+async function syncLiveMatches(){
+ const custom = readJson('kitonga-custom-matches', null);
+ if(Array.isArray(custom) && custom.length){
+  liveMatches = custom.map(normalizeMatch);
+  return;
+ }
+ try{
+  const res = await fetch(getN8nUrl(), { cache: 'no-store' });
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  const list = Array.isArray(data) ? data : (data.matches || data.data || []);
+  if(list.length){ liveMatches = list.map(normalizeMatch); return; }
+ }catch{}
+ try{
+  const res = await fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard', { cache: 'no-store' });
+  if(!res.ok) throw new Error('ESPN HTTP ' + res.status);
+  const data = await res.json();
+  const events = (data.events || []).filter(ev => ev.competitions?.[0]?.competitors?.length >= 2);
+  liveMatches = events.slice(0, 12).map(ev => {
+   const comp = ev.competitions[0];
+   const home = comp.competitors.find(c => c.homeAway === 'home') || comp.competitors[0];
+   const away = comp.competitors.find(c => c.homeAway === 'away') || comp.competitors[1];
+   const hhmm = ev.date ? new Date(ev.date).toISOString().slice(11, 16) : '00:00';
+   const slug = ev.season?.slug ? ev.season.slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Daily Match';
+   return normalizeMatch({
+    league: slug,
+    time: hhmm,
+    home: { name: home.team.displayName, initials: home.team.abbreviation, color: home.team.color ? '#' + home.team.color.replace(/^#/,'') : '#2b5f42', logo: home.team.logo || '' },
+    away: { name: away.team.displayName, initials: away.team.abbreviation, color: away.team.color ? '#' + away.team.color.replace(/^#/,'') : '#24569c', logo: away.team.logo || '' },
+    pick: (home.team.displayName || 'Home') + ' or Draw',
+    odds: '1.82',
+    analysis: slug + ' fixture: ' + home.team.displayName + ' vs ' + away.team.displayName + ' kicking off at ' + hhmm + ' UTC.'
+   });
+  });
+ }catch{}
+}
+
+const root = document.querySelector('#admin-root');
+const appBridge = {
+ header: (title, description) => '<header class="page-header"><h1 class="route-title">' + title + '</h1><p>' + description + '</p></header>',
+ getMatches: () => liveMatches,
+ saveCustomMatches: (list) => {
+  liveMatches = list.map(normalizeMatch);
+  localStorage.setItem('kitonga-custom-matches', JSON.stringify(liveMatches));
+ },
+ syncLive: async () => {
+  localStorage.removeItem('kitonga-custom-matches');
+  await syncLiveMatches();
+ },
+ getResults: () => readJson('kitonga-custom-results', defaultResults),
+ saveResults: (list) => localStorage.setItem('kitonga-custom-results', JSON.stringify(list)),
+ getPricing: () => readJson('kitonga-pricing', defaultPricing),
+ savePricing: (p) => localStorage.setItem('kitonga-pricing', JSON.stringify(p)),
+ getPayments: () => readJson('kitonga-payments', []),
+ isUnlocked: () => localStorage.getItem('kitonga-paid-date') === todayKey(),
+ setUnlocked: (val) => {
+  if(val) localStorage.setItem('kitonga-paid-date', todayKey());
+  else localStorage.removeItem('kitonga-paid-date');
+ },
+ getN8nUrl
+};
+
+syncLiveMatches().then(() => window.KITONGA_ADMIN.render(root, appBridge));
+</script>
+</body>
+</html>

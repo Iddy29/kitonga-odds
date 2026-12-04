@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KITONGA ODDS · Daily Football Analysis</title>
+<meta name="description" content="Browse daily football predictions and preview the KITONGA ODDS Daily Odds Package.">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="stylesheet" href="touchline.css">
+</head>
+<body>
+<header class="top">
+  <nav class="wrap site-nav" aria-label="Main navigation">
+    <a class="brand" href="#home" aria-label="KITONGA ODDS home">
+      <img class="brand-logo" src="logo.png" alt="KITONGA.ODDS">
+    </a>
+    <div class="section-nav">
+      <a href="#picks">Daily picks</a>
+      <a href="#practice">Practice pitch</a>
+      <a href="#results">Results</a>
+      <a href="#pricing">Pricing</a>
+    </div>
+    <button class="btn pass nav-pass" data-label="Daily package">Daily package</button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div id="home-view">
+    <div class="hero">
+      <section class="hero-copy" aria-labelledby="hero-title">
+        <p class="kicker">Daily football analysis</p>
+        <h1 id="hero-title">Read the <span>game.</span></h1>
+        <p>Football picks, decimal odds, and the reasoning behind each selection.</p>
+        <div class="hero-actions">
+          <a class="btn" href="#picks">Explore today’s games</a>
+          <button class="btn outline pass" data-label="Unlock daily picks · $4.99">Unlock daily picks · $4.99</button>
+        </div>
+      </section>
+
+      <section class="football-game" id="practice" data-football-game aria-label="3D football animation">
+        <div class="game-pitch" data-pitch role="region" aria-label="Automatic 3D football animation">
+          <img src="footballer.webp" alt="Illustration of a football player on a floodlit pitch" width="1774" height="887">
+          <p class="game-status" data-game-status>Loading 3D pitch…</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="board" id="picks" aria-labelledby="picks-title">
+      <header class="heading">
+        <h2 id="picks-title">Today’s picks</h2>
+        <div class="board-controls">
+          <span class="n8n-badge" id="feed-status"><span class="n8n-dot"></span><span id="feed-status-text">Connecting to n8n…</span></span>
+          <button class="n8n-btn" id="refresh-n8n" type="button">Sync now</button>
+          <button class="n8n-btn" id="config-n8n" type="button">n8n API</button>
+        </div>
+      </header>
+      <section id="day-pass" class="banner" aria-labelledby="day-pass-title">
+        <div>
+          <h2 id="day-pass-title">Daily Odds Package</h2>
+          <p id="package-summary">Full selections, decimal odds, and match analysis for this slate.</p>
+        </div>
+        <button class="btn pass" data-label="Get package · $4.99">Get package · $4.99</button>
+      </section>
+      <div class="filters" role="group" aria-label="Filter by league"></div>
+      <div class="grid" aria-live="polite"></div>
+    </section>
+
+  </div>
+  <section id="route-view" hidden></section>
+</main>
+<footer>
+  <div class="wrap site-footer">
+    <a class="brand" href="#home" aria-label="KITONGA ODDS home"><img class="brand-logo" src="logo.png" alt="KITONGA.ODDS"></a>
+    <p>Demo fixtures and illustrative odds</p>
+  </div>
+</footer>
+<dialog aria-labelledby="dialog-title"><button class="close" aria-label="Close">×</button><div id="dialog-content"></div></dialog>
+<script src="config.js"></script>
+<script>
+const sampleMatches = [
+ {league:'Premier League',time:'18:30',home:['Arsenal','ARS','#9e2534'],away:['Brighton','BHA','#24569c'],pick:'Arsenal Kushinda',odds:'1.72',analysis:'Arsenal wana nguvu kubwa nyumbani Emirates, wakimiliki mpira na kushambulia kwa kasi kupitia pembeni. Brighton mara nyingi huacha nafasi nyuma wanaposhambuliwa kwa kushtukiza, jambo linalowapa Arsenal nafasi nzuri ya kushinda.'},
+ {league:'La Liga',time:'20:00',home:['Real Sociedad','RSO','#276389'],away:['Villarreal','VIL','#715b25'],pick:'Timu Zote Kufunga (GG)',odds:'1.88',analysis:'Real Sociedad ni wazuri kutengeneza nafasi kupitia pembeni, huku Villarreal wakiwa hatari kwenye mashambulizi ya kushtukiza. Timu zote zina uwezo wa kufunga bao kwenye mechi hii.'},
+ {league:'Serie A',time:'19:45',home:['Inter Milan','INT','#204a9b'],away:['Atalanta','ATA','#37436d'],pick:'Zaidi ya Mabao 2.5 (Over 2.5)',odds:'1.91',analysis:'Timu zote mbili zinapenda kupeleka wachezaji wengi mbele na kushambulia kwa kasi, hali inayoongeza uwezekano wa kupatikana mabao mengi.'}
+];
+let matches = [];
+let schedule = [];
+const grid = document.querySelector('.grid');
+const filters = document.querySelector('.filters');
+const dialog = document.querySelector('dialog');
+const content = document.querySelector('#dialog-content');
+const page = document.querySelector('#route-view');
+const homeView = document.querySelector('#home-view');
+const statusEl = document.querySelector('#feed-status');
+const statusText = document.querySelector('#feed-status-text');
+const defaultResults = [
+ {date:'Nov 23',match:'Chelsea vs Newcastle',pick:'Both teams to score',odds:'1.84',score:'2–1',status:'Won'},
+ {date:'Nov 23',match:'Roma vs Lazio',pick:'Over 2.5 goals',odds:'1.95',score:'1–0',status:'Lost'},
+ {date:'Nov 22',match:'Barcelona vs Girona',pick:'Barcelona to win',odds:'1.67',score:'3–1',status:'Won'},
+ {date:'Nov 22',match:'Milan vs Bologna',pick:'Milan to win',odds:'1.80',score:'Postponed',status:'Void'}
+];
+const defaultPricing = { title:'Daily Odds Package', price:'$4.99 USD', summary:'Full selections, decimal odds, and match analysis for this slate.' };
+const readJson = (key, fallback) => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
+let results = readJson('kitonga-custom-results', defaultResults);
+const getPricing = () => readJson('kitonga-pricing', defaultPricing);
+const getPayments = () => readJson('kitonga-payments', []);
+function applyPricing(){
+ const p = getPricing();
+ const t = document.querySelector('#day-pass-title');
+ const s = document.querySelector('#package-summary');
+ const b = document.querySelector('#day-pass .pass');
+ if(t) t.textContent = p.title;
+ if(s) s.textContent = p.summary;
+ if(b) b.dataset.label = 'Get package · ' + p.price;
+}
+const todayKey = () => new Date().toISOString().slice(0, 10);
+let active = 'All leagues';
+let unlocked = localStorage.getItem('kitonga-paid-date') === todayKey();
+
+const esc = (str) => String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const makeInitials = (name) => String(name || 'TBD').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,3).toUpperCase() || 'TBD';
+
+function normalizeTeam(raw, fallbackColor, explicitLogo){
+ if(Array.isArray(raw)){
+  const name = raw[0] || 'TBD';
+  return { name, initials: raw[1] || makeInitials(name), color: raw[2] || fallbackColor, logo: raw[3] || explicitLogo || '' };
+ }
+ if(raw && typeof raw === 'object'){
+  const name = raw.name || raw.team || 'TBD';
+  return { name, initials: raw.initials || raw.shortName || makeInitials(name), color: raw.color || fallbackColor, logo: raw.logo || raw.badge || raw.crest || explicitLogo || '' };
+ }
+ const name = String(raw || 'TBD');
+ return { name, initials: makeInitials(name), color: fallbackColor, logo: explicitLogo || '' };
+}
+
+function normalizeMatch(item){
+ const homeRaw = item.home ?? item.homeTeam ?? item.strHomeTeam;
+ const awayRaw = item.away ?? item.awayTeam ?? item.strAwayTeam;
+ const homeLogo = item.homeLogo ?? item.home_logo ?? item.strHomeTeamBadge ?? '';
+ const awayLogo = item.awayLogo ?? item.away_logo ?? item.strAwayTeamBadge ?? '';
+ const timeRaw = item.time ?? item.kickoff ?? item.strTime ?? '00:00';
+ return {
+  league: item.league || item.strLeague || 'Daily Match',
+  time: String(timeRaw).slice(0,5),
+  home: normalizeTeam(homeRaw, '#2b5f42', homeLogo),
+  away: normalizeTeam(awayRaw, '#24569c', awayLogo),
+  pick: item.pick || item.prediction || 'Match Winner',
+  odds: String(item.odds ?? '1.85'),
+  analysis: item.analysis || item.summary || 'Automated daily fixture synced via n8n.',
+  isFree: !!item.isFree
+ };
+}
+
+function getFreePackage(){
+ return readJson('kitonga-free-package', { enabled: false, count: '0', label: 'Free pick', summary: 'Preview free daily match picks before unlocking the full package.' });
+}
+
+function isMatchFree(match, schedulePos){
+ if(match && match.isFree) return true;
+ const freePkg = getFreePackage();
+ if(!freePkg || !freePkg.enabled) return false;
+ if(freePkg.count === 'all') return true;
+ return schedulePos < Number(freePkg.count || 0);
+}
+
+const team = (t) => {
+ const logoHtml = t.logo
+  ? '<span class="crest has-logo" style="--team:'+esc(t.color)+'"><img src="'+esc(t.logo)+'" alt="'+esc(t.name)+' logo" loading="lazy" onerror="this.parentElement.classList.remove(\'has-logo\');this.parentElement.textContent=\''+esc(t.initials)+'\'"></span>'
+  : '<span class="crest" aria-hidden="true" style="--team:'+esc(t.color)+'">'+esc(t.initials)+'</span>';
+ return '<div class="team">'+logoHtml+esc(t.name)+'</div>';
+};
+
+function setMatches(list, sourceLabel){
+ matches = (list && list.length ? list : sampleMatches).map(normalizeMatch);
+ schedule = matches.map((match, index) => ({match, index}))
+  .sort((a, b) => a.match.time.localeCompare(b.match.time));
+ buildFilters();
+ const dot = statusEl.querySelector('.n8n-dot');
+ if(sourceLabel){
+  dot.classList.add('live');
+  const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  statusText.textContent = sourceLabel + ' · ' + now;
+ }else{
+  dot.classList.remove('live');
+  statusText.textContent = 'Sample fixtures (offline)';
+ }
+ renderRoute(false);
+}
+
+function buildFilters(){
+ const leagues = ['All leagues', ...new Set(matches.map(m => m.league))];
+ if(!leagues.includes(active)) active = 'All leagues';
+ filters.innerHTML = '';
+ for(const name of leagues){
+  const button = document.createElement('button');
+  button.className = 'filter';
+  button.textContent = name;
+  button.addEventListener('click',()=>{active=name;render();});
+  filters.append(button);
+ }
+}
+
+function getN8nUrl(){
+ return localStorage.getItem('kitonga-n8n-url') || (window.KITONGA_CONFIG && window.KITONGA_CONFIG.n8nWebhookUrl) || 'http://localhost:5678/webhook/daily-matches';
+}
+
+function formatEspnLeague(ev){
+ const slug = ev.season && ev.season.slug ? ev.season.slug.replace(/-/g, ' ') : '';
+ return slug ? slug.replace(/\b\w/g, c => c.toUpperCase()) : 'Daily Match';
+}
+
+async function fetchLiveDailyFallback(){
+ const res = await fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard', { cache: 'no-store' });
+ if(!res.ok) throw new Error('ESPN HTTP ' + res.status);
+ const data = await res.json();
+ const events = (data.events || []).filter(ev => ev.competitions && ev.competitions[0] && (ev.competitions[0].competitors || []).length >= 2);
+ if(!events.length) throw new Error('No live events');
+ return events.slice(0, 12).map(ev => {
+  const comp = ev.competitions[0];
+  const home = comp.competitors.find(c => c.homeAway === 'home') || comp.competitors[0];
+  const away = comp.competitors.find(c => c.homeAway === 'away') || comp.competitors[1];
+  const dt = ev.date ? new Date(ev.date) : null;
+  const hhmm = dt && !isNaN(dt) ? dt.toISOString().slice(11, 16) : '00:00';
+  const league = formatEspnLeague(ev);
+  const statusDetail = comp.status && comp.status.type ? comp.status.type.shortDetail : 'Scheduled';
+  return {
+   league,
+   time: hhmm,
+   home: {
+    name: home.team.displayName || home.team.name,
+    initials: home.team.abbreviation || makeInitials(home.team.displayName),
+    color: home.team.color ? '#' + home.team.color.replace(/^#/, '') : '#2b5f42',
+    logo: home.team.logo || ''
+   },
+   away: {
+    name: away.team.displayName || away.team.name,
+    initials: away.team.abbreviation || makeInitials(away.team.displayName),
+    color: away.team.color ? '#' + away.team.color.replace(/^#/, '') : '#24569c',
+    logo: away.team.logo || ''
+   },
+   pick: (home.team.displayName || 'Nyumbani') + ' Kushinda au Sare',
+   odds: '1.82',
+   analysis: 'Mechi ya ' + league + ' kati ya ' + (home.team.displayName || 'Nyumbani') + ' na ' + (away.team.displayName || 'Ugenini') + ' itakayochezwa saa ' + hhmm + ' UTC (' + statusDetail + '). Uchambuzi wa kina wa AI unaandaliwa…'
+  };
+ });
+}
+
+function getAiConfig(){
+ const saved = readJson('kitonga-ai-config', null);
+ if(saved && saved.apiUrl) return saved;
+ const cfg = window.KITONGA_CONFIG || {};
+ return {
+  apiUrl: cfg.aiApiUrl || 'https://api.river.ai/v1/chat/completions',
+  apiKey: cfg.aiApiKey || '',
+  model: cfg.aiModel || 'deepseek-ai/DeepSeek-V4.1-Flash'
+ };
+}
+
+async function enrichWithAi(rawList, sourceLabel){
+ const normalized = rawList.map(normalizeMatch);
+ const cacheKey = 'v3-sw:' + todayKey() + ':' + normalized.map(m => m.home.name + '-' + m.away.name).join('|');
+ const cache = readJson('kitonga-ai-cache', null);
+ if(cache && cache.key === cacheKey && Array.isArray(cache.matches)){
+  setMatches(cache.matches, sourceLabel + ' · AI');
+  return;
+ }
+ const ai = getAiConfig();
+ if(!ai.apiKey) return;
+ statusText.textContent = sourceLabel + ' · Inachambua (Kiswahili)…';
+ try{
+  for(let start = 0; start < normalized.length; start += 6){
+   const batch = normalized.slice(start, start + 6);
+   const res = await fetch('/api/ai-analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ apiUrl: ai.apiUrl, apiKey: ai.apiKey, model: ai.model, matches: batch })
+   });
+   const data = await res.json();
+   if(!res.ok || !data.ok || !Array.isArray(data.predictions)) continue;
+   for(const p of data.predictions){
+    const idx = start + Number(p.index);
+    if(normalized[idx]){
+     if(p.pick) normalized[idx].pick = String(p.pick);
+     if(p.odds) normalized[idx].odds = String(p.odds);
+     if(p.analysis) normalized[idx].analysis = String(p.analysis);
+    }
+   }
+   setMatches(normalized, sourceLabel + ' · AI');
+  }
+  localStorage.setItem('kitonga-ai-cache', JSON.stringify({ key: cacheKey, matches: normalized }));
+ }catch(err){
+  console.warn('AI enrichment skipped:', err.message);
+ }
+}
+
+async function loadMatchesFromN8n(){
+ const custom = readJson('kitonga-custom-matches', null);
+ if(Array.isArray(custom) && custom.length){
+  setMatches(custom, 'Managed via Admin');
+  return;
+ }
+ const url = getN8nUrl();
+ statusText.textContent = 'Syncing matches…';
+ try{
+  const res = await fetch(url, { cache: 'no-store' });
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  const list = Array.isArray(data) ? data : (data.matches || data.data || []);
+  if(!Array.isArray(list) || !list.length) throw new Error('Empty match list');
+  setMatches(list, 'Live via n8n');
+  enrichWithAi(list, 'Live via n8n');
+ }catch(err){
+  console.warn('n8n unavailable, fetching live daily feed directly:', err.message);
+  try{
+   const liveList = await fetchLiveDailyFallback();
+   setMatches(liveList, 'Live daily feed');
+   enrichWithAi(liveList, 'Live daily feed');
+  }catch(fallbackErr){
+   console.warn('Live feed failed, using sample matches:', fallbackErr.message);
+   setMatches(sampleMatches, null);
+  }
+ }
+}
+
+function openN8nConfig(){
+ const current = getN8nUrl();
+ content.innerHTML = '<div class="kicker">n8n API Integration</div><h2 id="dialog-title">Daily Matches Webhook</h2>' +
+  '<p>Enter your n8n Webhook URL returning daily matches and real team logos.</p>' +
+  '<input id="n8n-url-input" type="url" value="'+esc(current)+'" style="width:100%;padding:10px 12px;margin:10px 0 14px;border-radius:8px;border:1px solid #2e4537;background:#0e1712;color:#f3f8f4;font:inherit">' +
+  '<div style="display:flex;gap:10px"><button class="btn" id="save-n8n">Save & Sync</button><button class="btn outline" id="reset-n8n" type="button">Reset default</button></div>';
+ dialog.showModal();
+ document.querySelector('#save-n8n').onclick = () => {
+  const val = document.querySelector('#n8n-url-input').value.trim();
+  if(val) localStorage.setItem('kitonga-n8n-url', val);
+  dialog.close();
+  loadMatchesFromN8n();
+ };
+ document.querySelector('#reset-n8n').onclick = () => {
+  localStorage.removeItem('kitonga-n8n-url');
+  dialog.close();
+  loadMatchesFromN8n();
+ };
+}
+
+function render(){
+ for(const filter of filters.children) filter.setAttribute('aria-pressed',filter.textContent === active);
+ const freePkg = getFreePackage();
+ grid.innerHTML = schedule.map(({match,index}, pos)=>{
+  if(active !== 'All leagues' && match.league !== active) return '';
+  const free = isMatchFree(match, pos);
+  const visible = unlocked || free;
+  const label = free ? (freePkg.label || 'Free pick') : unlocked ? 'Unlocked' : 'Pay to view';
+  const title = match.home.name + ' vs ' + match.away.name;
+  return '<article class="card '+(free ? 'free' : '')+'" aria-label="'+esc(title)+'">'+
+   '<div class="meta"><div><div class="league">'+esc(match.league)+'</div><div class="kickoff">'+esc(match.time)+' UTC</div></div>'+
+   '<span class="tag '+(!visible ? 'premium' : '')+'">'+esc(label)+'</span></div>'+
+   '<div class="teams">'+team(match.home)+team(match.away)+'</div>'+
+   '<div class="pick"><div><span class="pick-label">'+(visible ? 'Winning pick' : 'Locked pick')+'</span>'+
+   '<span class="selection">'+(visible ? esc(match.pick) : 'Complete payment to view')+'</span></div>'+
+   '<strong class="odds'+(!visible ? ' locked' : '')+'" aria-label="'+(visible ? 'Decimal odds '+esc(match.odds) : 'Odds locked')+'">'+(visible ? esc(match.odds) : '—')+'</strong></div>'+
+   '<a class="btn '+(visible ? '' : 'outline')+'" href="#match/'+index+'" aria-label="'+(visible ? 'Read analysis for ' : 'Unlock pick and analysis for ')+esc(title)+'">'+
+   (visible ? 'Read analysis' : 'Unlock pick & analysis')+'</a></article>';
+ }).join('');
+ applyPricing();
+ document.querySelectorAll('.pass').forEach(button=>button.textContent = unlocked ? 'Package active' : button.dataset.label || 'Get daily package');
+}
+function openPass(){
+ const p = getPricing();
+ content.innerHTML = unlocked
+  ? '<div class="kicker">'+esc(p.title)+'</div><h2 id="dialog-title">Your package is active</h2><p>Every winning pick, decimal odds, and full match analysis for today ('+todayKey()+') is unlocked.</p><button class="btn" id="show-picks">Browse picks</button>'
+  : '<div class="kicker">Daily Payment</div><h2 id="dialog-title">Unlock today’s picks & analysis</h2><div class="checkout-summary"><span>KITONGA ODDS · Today ('+todayKey()+')</span><strong>'+esc(p.price)+'</strong></div><p>See today’s full match slate, winning team predictions, decimal odds, and match analysis.</p>' +
+    '<label style="display:block;font-size:.82rem;color:#c6d5ca;margin-top:8px">Payment method</label>' +
+    '<select id="pay-method" style="width:100%;padding:9px 11px;margin:6px 0 10px;border-radius:8px;border:1px solid #2e4537;background:#0e1712;color:#f3f8f4;font:inherit"><option value="M-Pesa / Mobile Money">M-Pesa / Mobile Money</option><option value="Debit / Credit Card">Debit / Credit Card</option></select>' +
+    '<label style="display:block;font-size:.82rem;color:#c6d5ca">Phone number or email</label>' +
+    '<input id="pay-contact" type="text" placeholder="e.g. +255 7XX XXX XXX or email" style="width:100%;padding:9px 11px;margin:6px 0 14px;border-radius:8px;border:1px solid #2e4537;background:#0e1712;color:#f3f8f4;font:inherit">' +
+    '<p id="pay-error" style="color:#ff8f8f;font-size:.84rem;margin:0 0 10px;display:none"></p>' +
+    '<button class="btn" id="confirm">Complete payment · '+esc(p.price)+'</button>';
+ dialog.showModal();
+ document.querySelector('#confirm')?.addEventListener('click',()=>{
+  const contact = document.querySelector('#pay-contact').value.trim();
+  const method = document.querySelector('#pay-method').value;
+  const errEl = document.querySelector('#pay-error');
+  if(!contact){
+   errEl.textContent = 'Please enter your phone number or email to complete payment.';
+   errEl.style.display = 'block';
+   document.querySelector('#pay-contact').focus();
+   return;
+  }
+  const payments = getPayments();
+  payments.unshift({ date: todayKey(), method, contact, amount: p.price, time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) });
+  localStorage.setItem('kitonga-payments', JSON.stringify(payments.slice(0, 50)));
+  unlocked=true;
+  localStorage.setItem('kitonga-paid-date', todayKey());
+  renderRoute(false);
+  content.innerHTML='<div class="kicker">Payment complete</div><h2 id="dialog-title">Today’s picks are unlocked</h2><p>You can now view which team wins, decimal odds, and full analysis for all of today’s matches.</p><button class="btn" id="show-picks">Continue to picks</button>';
+  bindContinue();
+  document.querySelector('#show-picks').focus();
+ });
+ bindContinue();
+}
+function bindContinue(){
+ const button = document.querySelector('#show-picks');
+ if(!button) return;
+ button.onclick = ()=>{
+  dialog.close();
+  if(location.hash === '#picks') document.querySelector('#picks').scrollIntoView();
+  else location.hash='picks';
+ };
+}
+function header(title,description){
+ return '<header class="page-header"><h1 class="route-title" tabindex="-1">'+title+'</h1><p>'+description+'</p></header>';
+}
+function renderHistory(filter='All results'){
+ const body=page.querySelector('tbody');
+ body.innerHTML=results.filter(item=>filter==='All results'||item.status===filter).map(item=>
+  '<tr><td>'+item.date+'</td><td><strong>'+item.match+'</strong></td><td>'+item.pick+'</td><td>'+item.odds+'</td><td>'+item.score+'</td><td><span class="result '+item.status.toLowerCase()+'">'+item.status+'</span></td></tr>').join('');
+}
+function renderRoute(navigate=true){
+ const route=location.hash.slice(1)||'home';
+ const onHome=['home','picks','practice','day-pass'].includes(route);
+ homeView.hidden=!onHome;
+ page.hidden=onHome;
+ for(const link of document.querySelectorAll('.section-nav a')){
+  if(link.hash==='#'+route || (link.hash==='#picks' && route.startsWith('match/'))) link.setAttribute('aria-current','page');
+  else link.removeAttribute('aria-current');
+ }
+ if(route==='results'){
+  page.innerHTML=header('Results history','Sample settled picks show how scores and outcomes appear in the archive.')+
+   '<div class="page-body"><div class="filters" aria-label="Filter results">'+['All results','Won','Lost','Void'].map((status,index)=>'<button class="filter" data-result="'+status+'" aria-pressed="'+(index===0)+'">'+status+'</button>').join('')+'</div><div class="history-panel" tabindex="0" aria-label="Sample settled picks"><table><thead><tr><th scope="col">Date</th><th scope="col">Match</th><th scope="col">Selection</th><th scope="col">Odds</th><th scope="col">Score</th><th scope="col">Result</th></tr></thead><tbody></tbody></table></div></div>';
+  renderHistory();
+ }else if(route==='pricing'){
+  const p = getPricing();
+  page.innerHTML=header('Pricing','Browse all daily matches for free, then complete payment to unlock winning picks and full analysis.')+
+   '<div class="page-body price-grid"><article class="price-card"><h2>Daily Match Slate</h2><p class="price">$0</p><ul><li>All daily fixtures and team logos</li><li>League filters and kickoff times</li><li>Results history</li></ul><a class="btn outline" href="#picks">View today’s games</a></article><article class="price-card paid"><h2>'+esc(p.title)+'</h2><p class="price">'+esc(p.price)+' <small>per day</small></p><ul><li>See which team wins for every match</li><li>Decimal odds and full match analysis</li><li>Instant access for today’s slate</li></ul><button class="btn pass" data-label="Complete payment · '+esc(p.price)+'">Complete payment · '+esc(p.price)+'</button></article></div>';
+ }else if(/^match\/(\d+)$/.test(route) && Number(route.split('/')[1]) < matches.length){
+  const index=Number(route.split('/')[1]);
+  const match=matches[index];
+  const pos=schedule.findIndex(s=>s.index===index);
+  const canRead=unlocked||isMatchFree(match,pos);
+  const p=getPricing();
+  const analysisHtml = String(match.analysis || '').split(/\n+/).filter(Boolean).map(para => {
+   const safe = esc(para).replace(/^([A-Za-z &]+:)/, '<strong style="color:var(--lime)">$1</strong>');
+   return '<p>'+safe+'</p>';
+  }).join('');
+  page.innerHTML=header(esc(match.home.name)+' vs '+esc(match.away.name),esc(match.league)+' · '+esc(match.time)+' UTC')+
+   '<div class="page-body"><a class="back" href="#picks">Back to daily picks</a><article class="detail-panel" style="margin-top:16px"><h2>Match pick</h2><div class="teams">'+team(match.home)+team(match.away)+'</div>'+
+   (canRead?'<div class="pick"><span>'+esc(match.pick)+'</span><strong class="odds">'+esc(match.odds)+'</strong></div><h2>Match Analysis & Odds Breakdown</h2>'+analysisHtml:'<p>Complete payment for the '+esc(p.title)+' to see which team wins, decimal odds, and the full match analysis.</p><button class="btn pass" data-label="Complete payment · '+esc(p.price)+'">Complete payment · '+esc(p.price)+'</button>')+'</article></div>';
+ }else if(!onHome){
+  page.innerHTML=header('Page unavailable','Choose a match from the daily picks.')+'<div class="page-body"><a class="btn" href="#picks">View daily picks</a></div>';
+ }
+ render();
+ if(!navigate) return;
+ if(['picks','practice','day-pass'].includes(route)){
+  document.getElementById(route).scrollIntoView();
+ }else{
+  window.scrollTo(0,0);
+  if(!onHome) page.querySelector('.route-title').focus({preventScroll:true});
+ }
+}
+document.addEventListener('click',event=>{
+ if(event.target.closest('.pass')) openPass();
+ const result=event.target.closest('[data-result]');
+ if(!result) return;
+ for(const button of page.querySelectorAll('[data-result]')) button.setAttribute('aria-pressed',button===result);
+ renderHistory(result.dataset.result);
+});
+document.querySelector('#refresh-n8n').addEventListener('click', loadMatchesFromN8n);
+document.querySelector('#config-n8n').addEventListener('click', openN8nConfig);
+document.querySelector('.close').addEventListener('click',()=>dialog.close());
+window.addEventListener('hashchange',()=>renderRoute());
+setMatches(sampleMatches, false);
+loadMatchesFromN8n();
+const refreshMins = (window.KITONGA_CONFIG && Number(window.KITONGA_CONFIG.refreshMinutes)) || 0;
+if(refreshMins > 0) setInterval(loadMatchesFromN8n, refreshMins * 60000);
+
+</script>
+<script type="module" src="football-game.js?v=3"></script>
+</body>
+</html>
