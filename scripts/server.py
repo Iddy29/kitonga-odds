@@ -46,9 +46,8 @@ PRIVATE_KEYS = {
 }
 ALL_KEYS = PUBLIC_KEYS | PRIVATE_KEYS
 
-# Default admin password (stored only as a salted PBKDF2 hash, since this repo is
-# public). Used when ADMIN_PASSWORD is not set and the password has not been
-# changed in the admin panel.
+# The one and only admin password (Mrcyber1), stored as a salted PBKDF2 hash
+# because this repo is public. It cannot be overridden or changed at runtime.
 DEFAULT_PW_SALT = "0d2dfb7bb7423535dbe850f50ff23103"
 DEFAULT_PW_HASH = "483671ff7285379f081f9f7393318a362cdd99e7afe12dc4f4921491088dcda7"
 
@@ -102,29 +101,13 @@ def _hash_password(password: str, salt: str) -> str:
 
 
 def check_password(password: str) -> bool:
-    admin = load_admin()
-    if admin.get("pw_hash") and admin.get("pw_salt"):
-        return hmac.compare_digest(_hash_password(password, admin["pw_salt"]), admin["pw_hash"])
-    expected = os.environ.get("ADMIN_PASSWORD")
-    if expected:
-        return hmac.compare_digest(password.encode("utf-8"), expected.encode("utf-8"))
+    # Mrcyber1 (stored as a hash) is the only accepted admin password.
     return hmac.compare_digest(_hash_password(password, DEFAULT_PW_SALT), DEFAULT_PW_HASH)
-
-
-def set_password(password: str) -> None:
-    admin = load_admin()
-    salt = secrets.token_hex(16)
-    admin["pw_salt"] = salt
-    admin["pw_hash"] = _hash_password(password, salt)
-    with _lock:
-        _write_json(ADMIN_FILE, admin)
 
 
 def _signing_key() -> bytes:
     admin = load_admin()
-    # Including the password hash means changing the password logs out old sessions.
-    fingerprint = admin.get("pw_hash") or os.environ.get("ADMIN_PASSWORD") or DEFAULT_PW_HASH
-    return (admin["secret"] + ":" + fingerprint).encode("utf-8")
+    return (admin["secret"] + ":" + DEFAULT_PW_HASH).encode("utf-8")
 
 
 def make_token() -> str:
@@ -310,15 +293,6 @@ class KitongaHandler(SimpleHTTPRequestHandler):
                     return self._send_json(200, {"ok": True, "token": make_token()})
                 return self._send_json(401, {"ok": False, "error": "Incorrect password"})
 
-            if path == "/api/admin/password":
-                if not self._is_admin():
-                    return self._send_json(401, {"ok": False, "error": "Unauthorized"})
-                new_pw = str(self._read_body().get("password", "")).strip()
-                if len(new_pw) < 6:
-                    return self._send_json(400, {"ok": False, "error": "Password must be at least 6 characters"})
-                set_password(new_pw)
-                return self._send_json(200, {"ok": True, "token": make_token()})
-
             if path == "/api/admin/store":
                 if not self._is_admin():
                     return self._send_json(401, {"ok": False, "error": "Unauthorized"})
@@ -370,8 +344,8 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
     handler = partial(KitongaHandler, directory=DIST_DIR)
     server = ThreadingHTTPServer(("0.0.0.0", port), handler)
-    if not os.environ.get("ADMIN_PASSWORD") and not load_admin().get("pw_hash"):
-        print("Admin login uses the built-in default password (set ADMIN_PASSWORD to override).")
+    if os.environ.get("ADMIN_PASSWORD"):
+        print("Note: ADMIN_PASSWORD is ignored - the admin password is fixed in server.py.")
     print(f"KITONGA ODDS server running on http://0.0.0.0:{port} (serving dist/ + /api/*)")
     print(f"Admin data directory: {DATA_DIR}")
     server.serve_forever()

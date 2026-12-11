@@ -7,9 +7,6 @@ services:
     plan: starter
     autoDeploy: true
     envVars:
-      # Password for /admin.html - set it in the Render dashboard (Environment tab).
-      - key: ADMIN_PASSWORD
-        sync: false
       # Signs admin login sessions. Render generates a random value.
       - key: SECRET_KEY
         generateValue: true

@@ -125,16 +125,6 @@
           return data;
         });
     },
-    changePassword: function (password) {
-      return fetch('/api/admin/password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
-        body: JSON.stringify({ password: password })
-      }).then(function (r) { return r.json(); }).then(function (data) {
-        if (data.ok && data.token) sessionStorage.setItem(TOKEN_KEY, data.token);
-        return data;
-      });
-    },
     logout: function () {
       sessionStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem('kitonga-admin-auth');

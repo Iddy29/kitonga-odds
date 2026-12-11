@@ -7,10 +7,6 @@
   let editingIndex = -1;
   let editingApiIndex = -1;
 
-  function getAdminPin() {
-    return localStorage.getItem('kitonga-admin-pin') || 'admin123';
-  }
-
   function getAiConfig() {
     try {
       const saved = JSON.parse(localStorage.getItem('kitonga-ai-config') || 'null');
@@ -86,8 +82,7 @@
   const server = window.KITONGA_SERVER;
 
   function isAuthed() {
-    if (server && server.online) return server.isLoggedIn();
-    return sessionStorage.getItem('kitonga-admin-auth') === 'yes';
+    return !!(server && server.online && server.isLoggedIn());
   }
 
   function renderAdmin(page, app) {
@@ -100,7 +95,7 @@
         '<p style="color:var(--muted);font-size:.88rem;margin-bottom:14px">' +
         (server && server.online
           ? 'Enter the admin password. Changes you make here are saved on the server and shown to every visitor.'
-          : 'Server not detected – running in local-only mode (changes stay in this browser). Default PIN: <code>admin123</code>.') +
+          : 'Admin server not reachable. Please try again in a moment.') +
         '</p>' +
         '<div class="admin-field"><label for="admin-pin-input">Admin Password</label>' +
         '<input class="admin-input" id="admin-pin-input" type="password" placeholder="Enter admin password" autocomplete="current-password" required></div>' +
@@ -114,31 +109,27 @@
         const errEl = page.querySelector('#admin-login-err');
         const btn = page.querySelector('#admin-login-btn');
         errEl.style.display = 'none';
-        if (server && server.online) {
-          btn.disabled = true;
-          btn.textContent = 'Signing in…';
-          try {
-            const data = await server.login(val);
-            if (data.ok) {
-              // Reload so the server's private admin data (API keys, payments) is loaded.
-              location.reload();
-              return;
-            }
-            errEl.textContent = data.error || 'Incorrect password.';
-          } catch (err) {
-            errEl.textContent = 'Could not reach server: ' + err.message;
-          }
+        if (!server || !server.online) {
+          errEl.textContent = 'Admin server not reachable. Please reload the page and try again.';
           errEl.style.display = 'block';
-          btn.disabled = false;
-          btn.textContent = 'Sign In';
           return;
         }
-        if (val === getAdminPin()) {
-          sessionStorage.setItem('kitonga-admin-auth', 'yes');
-          renderAdmin(page, app);
-        } else {
-          errEl.style.display = 'block';
+        btn.disabled = true;
+        btn.textContent = 'Signing in…';
+        try {
+          const data = await server.login(val);
+          if (data.ok) {
+            // Reload so the server's private admin data (API keys, payments) is loaded.
+            location.reload();
+            return;
+          }
+          errEl.textContent = data.error || 'Incorrect password.';
+        } catch (err) {
+          errEl.textContent = 'Could not reach server: ' + err.message;
         }
+        errEl.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
       };
       return;
     }
@@ -302,15 +293,12 @@
     } else if (activeTab === 'settings') {
       bodyHtml =
         '<div class="admin-panel">' +
-        '<h2>Admin Security & Reset</h2>' +
+        '<h2>Admin Security &amp; Reset</h2>' +
         '<form class="admin-form" id="admin-settings-form">' +
-        '<div class="admin-field"><label>New Admin Password (min 6 characters)</label><input class="admin-input" name="newPin" type="password" placeholder="New password" autocomplete="new-password"></div>' +
-        '<div class="admin-field"><label>Confirm New Password</label><input class="admin-input" name="confirmPin" type="password" placeholder="Repeat new password" autocomplete="new-password"></div>' +
-        '<div class="admin-field full"><p id="admin-pw-status" style="margin:0;font-size:.86rem;color:var(--lime)"></p></div>' +
+        '<div class="admin-field full"><p style="margin:0;font-size:.88rem;color:var(--muted)">The admin password is fixed and cannot be changed from this panel.</p></div>' +
         '<div class="admin-field full"><div class="admin-actions">' +
-        '<button class="btn" type="submit">Save Password</button>' +
         '<button class="btn outline" type="button" id="admin-logout">Sign Out</button>' +
-        '<button class="btn danger" type="button" id="admin-factory-reset">' + (server && server.online ? 'Reset All Site Data' : 'Reset All Local Data') + '</button>' +
+        '<button class="btn danger" type="button" id="admin-factory-reset">Reset All Site Data</button>' +
         '</div></div></form></div>';
     }
 
@@ -572,30 +560,7 @@
         };
       });
     } else if (activeTab === 'settings') {
-      page.querySelector('#admin-settings-form').onsubmit = async (e) => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const newPin = fd.get('newPin').trim();
-        const confirmPin = fd.get('confirmPin').trim();
-        const statusEl = page.querySelector('#admin-pw-status');
-        const showStatus = (msg, ok) => { statusEl.textContent = msg; statusEl.style.color = ok ? 'var(--lime)' : '#ff8f8f'; };
-        if (!newPin) return showStatus('Enter a new password.', false);
-        if (newPin !== confirmPin) return showStatus('Passwords do not match.', false);
-        if (server && server.online) {
-          try {
-            const data = await server.changePassword(newPin);
-            if (!data.ok) return showStatus(data.error || 'Could not change password.', false);
-            e.target.reset();
-            showStatus('Password updated. Other signed-in sessions have been logged out.', true);
-          } catch (err) {
-            showStatus('Could not reach server: ' + err.message, false);
-          }
-          return;
-        }
-        localStorage.setItem('kitonga-admin-pin', newPin);
-        e.target.reset();
-        showStatus('PIN updated (this browser only).', true);
-      };
+      page.querySelector('#admin-settings-form').onsubmit = (e) => e.preventDefault();
       page.querySelector('#admin-logout').onclick = () => {
         if (server) server.logout();
         sessionStorage.removeItem('kitonga-admin-auth');

@@ -19,8 +19,9 @@ Then open http://localhost:8000. The autoplay pitch uses WebGL. The fixtures, od
 
 Open `/admin.html` and sign in. Run the site with `python scripts/server.py` (not `http.server`) so admin changes are saved on the server and shown to every visitor.
 
+The admin password is fixed in `scripts/server.py` (stored as a hash) and cannot be changed from the panel.
+
 On Render, set these in **Environment**:
 
-- `ADMIN_PASSWORD` - admin login password (you can change it later in Admin -> Admin Security).
 - `AI_API_KEY` - AI key for match analysis (kept on the server).
 - `DATA_DIR` - where admin data is saved (`/var/data`). On the free plan this is wiped on each deploy; add a persistent disk (see `render.yaml`) to keep it.
