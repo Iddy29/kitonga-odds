@@ -46,6 +46,12 @@ PRIVATE_KEYS = {
 }
 ALL_KEYS = PUBLIC_KEYS | PRIVATE_KEYS
 
+# Default admin password (stored only as a salted PBKDF2 hash, since this repo is
+# public). Used when ADMIN_PASSWORD is not set and the password has not been
+# changed in the admin panel.
+DEFAULT_PW_SALT = "0d2dfb7bb7423535dbe850f50ff23103"
+DEFAULT_PW_HASH = "483671ff7285379f081f9f7393318a362cdd99e7afe12dc4f4921491088dcda7"
+
 _lock = threading.Lock()
 
 
@@ -99,8 +105,10 @@ def check_password(password: str) -> bool:
     admin = load_admin()
     if admin.get("pw_hash") and admin.get("pw_salt"):
         return hmac.compare_digest(_hash_password(password, admin["pw_salt"]), admin["pw_hash"])
-    expected = os.environ.get("ADMIN_PASSWORD", "admin123")
-    return hmac.compare_digest(password.encode("utf-8"), expected.encode("utf-8"))
+    expected = os.environ.get("ADMIN_PASSWORD")
+    if expected:
+        return hmac.compare_digest(password.encode("utf-8"), expected.encode("utf-8"))
+    return hmac.compare_digest(_hash_password(password, DEFAULT_PW_SALT), DEFAULT_PW_HASH)
 
 
 def set_password(password: str) -> None:
@@ -115,7 +123,7 @@ def set_password(password: str) -> None:
 def _signing_key() -> bytes:
     admin = load_admin()
     # Including the password hash means changing the password logs out old sessions.
-    fingerprint = admin.get("pw_hash") or os.environ.get("ADMIN_PASSWORD", "admin123")
+    fingerprint = admin.get("pw_hash") or os.environ.get("ADMIN_PASSWORD") or DEFAULT_PW_HASH
     return (admin["secret"] + ":" + fingerprint).encode("utf-8")
 
 
@@ -357,7 +365,7 @@ if __name__ == "__main__":
     handler = partial(KitongaHandler, directory=DIST_DIR)
     server = ThreadingHTTPServer(("0.0.0.0", port), handler)
     if not os.environ.get("ADMIN_PASSWORD") and not load_admin().get("pw_hash"):
-        print("WARNING: ADMIN_PASSWORD is not set - admin login uses the default 'admin123'.")
+        print("Admin login uses the built-in default password (set ADMIN_PASSWORD to override).")
     print(f"KITONGA ODDS server running on http://0.0.0.0:{port} (serving dist/ + /api/*)")
     print(f"Admin data directory: {DATA_DIR}")
     server.serve_forever()
