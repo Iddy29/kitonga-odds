@@ -277,6 +277,12 @@ class KitongaHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path.rstrip("/") in ("/admin", "/login"):
+            self.send_response(302)
+            self.send_header("Location", "/admin.html")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path == "/api/store":
             store = load_store()
             return self._send_json(200, {"ok": True, "data": {k: v for k, v in store.items() if k in PUBLIC_KEYS}})
