@@ -3,8 +3,10 @@ window.KITONGA_CONFIG = {
   n8nWebhookUrl: 'http://localhost:5678/webhook/daily-matches',
   // Auto-refresh interval in minutes (0 to disable)
   refreshMinutes: 5,
-  // AI API configuration for automatic match analysis & winner predictions
+  // AI API configuration for automatic match analysis & winner predictions.
+  // Leave aiApiKey empty: this file is public. Set AI_API_KEY on the server
+  // (Render environment variable) or in Admin Panel -> APIs instead.
   aiApiUrl: 'https://api.river.ai/v1/chat/completions',
-  aiApiKey: 'rv_vBSIi2QZ-fkdrwCPJL3_YrZgXoO0HJeWKd3_94_hvcs',
+  aiApiKey: '',
   aiModel: 'deepseek-ai/DeepSeek-V4.1-Flash'
 };

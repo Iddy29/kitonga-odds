@@ -76,6 +76,7 @@
 </footer>
 <dialog aria-labelledby="dialog-title"><button class="close" aria-label="Close">×</button><div id="dialog-content"></div></dialog>
 <script src="config.js"></script>
+<script src="store.js?v=1"></script>
 <script>
 const sampleMatches = [
  {league:'Premier League',time:'18:30',home:['Arsenal','ARS','#9e2534'],away:['Brighton','BHA','#24569c'],pick:'Arsenal Kushinda',odds:'1.72',analysis:'Arsenal wana nguvu kubwa nyumbani Emirates, wakimiliki mpira na kushambulia kwa kasi kupitia pembeni. Brighton mara nyingi huacha nafasi nyuma wanaposhambuliwa kwa kushtukiza, jambo linalowapa Arsenal nafasi nzuri ya kushinda.'},
@@ -264,7 +265,8 @@ async function enrichWithAi(rawList, sourceLabel){
   return;
  }
  const ai = getAiConfig();
- if(!ai.apiKey) return;
+ // When served by scripts/server.py the server supplies the AI key, so the browser doesn't need one.
+ if(!ai.apiKey && !(window.KITONGA_SERVER && window.KITONGA_SERVER.online)) return;
  statusText.textContent = sourceLabel + ' · Inachambua (Kiswahili)…';
  try{
   for(let start = 0; start < normalized.length; start += 6){

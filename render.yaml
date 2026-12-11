@@ -4,5 +4,24 @@ services:
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: python scripts/server.py
-    plan: free
+    plan: starter
     autoDeploy: true
+    envVars:
+      # Password for /admin.html - set it in the Render dashboard (Environment tab).
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Signs admin login sessions. Render generates a random value.
+      - key: SECRET_KEY
+        generateValue: true
+      # AI key used for match analysis (kept on the server, never sent to visitors).
+      - key: AI_API_KEY
+        sync: false
+      # Where admin data (matches, results, pricing, payments) is saved.
+      - key: DATA_DIR
+        value: /var/data
+    # Persistent disk: admin data survives deploys and restarts.
+    # Disks require a paid plan (starter or higher).
+    disk:
+      name: kitonga-data
+      mountPath: /var/data
+      sizeGB: 1
